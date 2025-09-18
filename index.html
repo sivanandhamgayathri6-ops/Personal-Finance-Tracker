@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Personal Finance Tracker — Starter</title>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* Simple responsive styling */
+    :root{
+      --accent:#2563eb;
+      --muted:#6b7280;
+      --bg:#0f172a;
+      --card:#0b1220;
+      --glass: rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+    body{
+      margin:0;background:linear-gradient(180deg,#071029 0%, #071122 100%);color:#e6eef8;
+      padding:24px;min-height:100vh;
+    }
+    .container{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:360px 1fr;gap:20px;}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:16px;border-radius:12px;box-shadow:0 8px 24px rgba(2,6,23,0.6);}
+    h1{margin:0 0 8px 0;font-size:20px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input,select,textarea,button{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit;}
+    .muted{color:var(--muted);font-size:13px}
+    .row{display:flex;gap:10px}
+    .row > *{flex:1}
+    .btn{background:var(--accent);border:none;color:white;padding:10px;border-radius:8px;cursor:pointer}
+    .btn-ghost{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+    .expense-list{margin-top:12px;max-height:360px;overflow:auto}
+    .expense-item{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:8px;background:var(--glass);margin-bottom:8px}
+    .small{font-size:13px}
+    .stats{display:flex;gap:12px;margin-top:12px}
+    .stat{flex:1;padding:12px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);text-align:center}
+    canvas{background:transparent;border-radius:8px;padding:6px;}
+    @media (max-width:900px){
+      .container{grid-template-columns:1fr; padding: 12px;}
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- Left column: Add Expense -->
+    <div class="card">
+      <h1>Personal Finance Tracker</h1>
+      <div class="muted">Add an expense — saved to browser storage.</div>
+
+      <form id="expense-form" style="margin-top:12px">
+        <label for="title">Title</label>
+        <input id="title" required placeholder="e.g., Grocery, Bus fare">
+
+        <div class="row" style="margin-top:8px">
+          <div>
+            <label for="amount">Amount (₹)</label>
+            <input id="amount" type="number" step="0.01" min="0" required placeholder="100.00">
+          </div>
+          <div>
+            <label for="date">Date</label>
+            <input id="date" type="date" required>
+          </div>
+        </div>
+
+        <label for="category" style="margin-top:8px">Category</label>
+        <select id="category">
+          <option>Food</option>
+          <option>Transport</option>
+          <option>Shopping</option>
+          <option>Entertainment</option>
+          <option>Bills</option>
+          <option>Other</option>
+        </select>
+
+        <label for="notes" style="margin-top:8px">Notes (optional)</label>
+        <textarea id="notes" rows="2" placeholder="short note"></textarea>
+
+        <div style="margin-top:10px" class="row">
+          <button class="btn" type="submit">Add Expense</button>
+          <button class="btn-ghost" id="clear-all" type="button">Clear All</button>
+        </div>
+      </form>
+
+      <div class="stats" aria-hidden="false">
+        <div class="stat">
+          <div class="small muted">Total Spent</div>
+          <div id="total" style="font-weight:600;font-size:18px">₹0.00</div>
+        </div>
+        <div class="stat">
+          <div class="small muted">This Month</div>
+          <div id="month-total" style="font-weight:600;font-size:18px">₹0.00</div>
+        </div>
+      </div>
+
+      <div class="expense-list" id="expense-list" aria-live="polite"></div>
+    </div>
+
+    <!-- Right column: Charts & Reports -->
+    <div>
+      <div class="card" style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h1 style="font-size:18px;margin:0">Charts & Reports</h1>
+          <div class="muted small">Visual summary</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
+          <div style="padding:8px;border-radius:10px;background:var(--glass)">
+            <canvas id="categoryChart" width="400" height="300"></canvas>
+          </div>
+
+          <div style="padding:8px;border-radius:10px;background:var(--glass)">
+            <canvas id="monthlyChart" width="400" height="300"></canvas>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <select id="report-year" style="width:160px">
+            <!-- years filled by JS -->
+          </select>
+          <button id="export-csv" class="btn-ghost" type="button">Export CSV</button>
+          <button id="import-sample" class="btn" type="button">Import Sample Data</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h1 style="font-size:18px;margin-bottom:6px">Recent Activity</h1>
+        <div id="recent" class="muted small">No activity yet.</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  Personal Finance Tracker - Starter
+  - Stores expenses in localStorage under key "pft_expenses"
+  - Provides charts using Chart.js
+  - Export CSV and import a small sample dataset
+*/
+
+// ---------- Utilities ----------
+function q(id){ return document.getElementById(id); }
+function currency(n){ return '₹' + Number(n || 0).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function todayISO(){ const d=new Date(); return d.toISOString().slice(0,10); }
+
+// ---------- Data Layer ----------
+const STORAGE_KEY = 'pft_expenses';
+
+function loadExpenses(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return [];
+    const arr = JSON.parse(raw);
+    // normalize date strings back to Date-compatible ISO
+    return arr.map(e => ({...e}));
+  }catch(e){ console.error('load error', e); return []; }
+}
+
+function saveExpenses(list){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+}
+
+// ---------- DOM & App State ----------
+let expenses = loadExpenses();
+
+const categoryChartCtx = q('categoryChart').getContext('2d');
+const monthlyChartCtx = q('monthlyChart').getContext('2d');
+let categoryChart, monthlyChart;
+
+// Initialize form defaults
+q('date').value = todayISO();
+
+// ---------- Render functions ----------
+function renderTotals(){
+  const total = expenses.reduce((s,e)=> s + Number(e.amount||0), 0);
+  q('total').textContent = currency(total);
+
+  // this month total
+  const now = new Date();
+  const month = now.getMonth();
+  const year = now.getFullYear();
+  const monthTotal = expenses.filter(e=>{
+    const d = new Date(e.date);
+    return d.getMonth()===month && d.getFullYear()===year;
+  }).reduce((s,e)=> s + Number(e.amount||0), 0);
+  q('month-total').textContent = currency(monthTotal);
+}
+
+function renderList(){
+  const listEl = q('expense-list');
+  listEl.innerHTML = '';
+  if(expenses.length===0){
+    listEl.innerHTML = '<div class="muted small" style="padding:10px">No expenses added yet.</div>';
+    q('recent').textContent = 'No activity yet.';
+    return;
+  }
+
+  // sort by date desc
+  const sorted = [...expenses].sort((a,b)=> new Date(b.date) - new Date(a.date));
+  for(const item of sorted){
+    const div = document.createElement('div');
+    div.className = 'expense-item';
+    div.innerHTML = `
+      <div>
+        <div style="font-weight:600">${escapeHtml(item.title)} <span class="muted small">· ${escapeHtml(item.category)}</span></div>
+        <div class="muted small">${formatDate(item.date)} ${item.notes ? ' · ' + escapeHtml(item.notes) : ''}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-weight:700">${currency(item.amount)}</div>
+        <div style="margin-top:6px">
+          <button class="btn-ghost small" data-id="${item.id}" onclick="deleteExpense(event)">Delete</button>
+        </div>
+      </div>
+    `;
+    listEl.appendChild(div);
+  }
+
+  // recent activity
+  const r = sorted.slice(0,3).map(it => `${formatDate(it.date)} — ${escapeHtml(it.title)} (${escapeHtml(it.category)}) ₹${Number(it.amount).toFixed(2)}`);
+  q('recent').textContent = r.join('  ·  ');
+}
+
+function escapeHtml(s){ if(!s) return ''; return String(s).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function formatDate(d){ try{ const dt = new Date(d); return dt.toLocaleDateString(); }catch(e){ return d; } }
+
+// ---------- Charts ----------
+function aggregateByCategory(){
+  const map = {};
+  for(const e of expenses){
+    const cat = e.category || 'Other';
+    map[cat] = (map[cat] || 0) + Number(e.amount || 0);
+  }
+  return map;
+}
+
+function aggregateMonthly(year){
+  // returns an array of 12 numbers for months Jan..Dec
+  const arr = new Array(12).fill(0);
+  for(const e of expenses){
+    const d = new Date(e.date);
+    if(d.getFullYear() !== year) continue;
+    arr[d.getMonth()] += Number(e.amount || 0);
+  }
+  return arr;
+}
+
+function renderCharts(selectedYear){
+  // Category (pie)
+  const catAgg = aggregateByCategory();
+  const labels = Object.keys(catAgg);
+  const data = Object.values(catAgg);
+  if(categoryChart) categoryChart.destroy();
+  categoryChart = new Chart(categoryChartCtx, {
+    type: 'pie',
+    data: { labels, datasets: [{ data, borderWidth:1 }]},
+    options: { plugins:{legend:{position:'bottom', labels:{color:'#e6eef8'}}}}
+  });
+
+  // Monthly (line)
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const monthlyData = aggregateMonthly(selectedYear);
+  if(monthlyChart) monthlyChart.destroy();
+  monthlyChart = new Chart(monthlyChartCtx, {
+    type: 'line',
+    data: { labels: months, datasets:[{ label: `Expenses ${selectedYear}`, data: monthlyData, fill:false, tension:0.2, borderWidth:2 }]},
+    options: { plugins:{legend:{display:true, labels:{color:'#e6eef8'}}}, scales:{ y:{ beginAtZero:true } } }
+  });
+}
+
+// ---------- Actions ----------
+function addExpense(obj){
+  const item = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    title: obj.title || 'Untitled',
+    amount: Number(obj.amount || 0),
+    date: obj.date || todayISO(),
+    category: obj.category || 'Other',
+    notes: obj.notes || ''
+  };
+  expenses.push(item);
+  saveExpenses(expenses);
+  refreshUI();
+}
+
+function deleteExpense(e){
+  const id = e.currentTarget ? e.currentTarget.dataset.id : (e.target && e.target.dataset && e.target.dataset.id);
+  if(!id) return;
+  if(!confirm('Delete this expense?')) return;
+  expenses = expenses.filter(x => x.id !== id);
+  saveExpenses(expenses);
+  refreshUI();
+}
+
+function clearAll(){
+  if(!confirm('Clear all expenses from browser storage?')) return;
+  expenses = [];
+  saveExpenses(expenses);
+  refreshUI();
+}
+
+// Export CSV
+function exportCSV(){
+  if(expenses.length===0){ alert('No data to export'); return; }
+  const header = ['id','title','amount','date','category','notes'];
+  const rows = expenses.map(e => header.map(k => `"${String(e[k]||'').replace(/"/g,'""')}"`).join(','));
+  const csv = [header.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'expenses_export.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// Sample data import (for demo)
+function importSample(){
+  const sample = [
+    {id:'s1',title:'Grocery',amount:540.5,date: (new Date()).toISOString().slice(0,10),category:'Food',notes:'weekly'},
+    {id:'s2',title:'Bus pass',amount:220,date: (new Date()).toISOString().slice(0,10),category:'Transport',notes:''},
+    {id:'s3',title:'Electricity bill',amount:1200,date: (new Date()).toISOString().slice(0,10),category:'Bills',notes:'Aug'},
+    {id:'s4',title:'Movie',amount:350,date: (new Date()).toISOString().slice(0,10),category:'Entertainment',notes:''},
+  ];
+  expenses = expenses.concat(sample);
+  saveExpenses(expenses);
+  refreshUI();
+}
+
+// ---------- Refresh UI ----------
+function refreshUI(){
+  renderTotals();
+  renderList();
+
+  // fill year selector with available years from expenses
+  const years = new Set(expenses.map(e => new Date(e.date).getFullYear()));
+  const currentYear = new Date().getFullYear();
+  years.add(currentYear);
+  const yearsArr = Array.from(years).sort((a,b)=>b-a);
+  const sel = q('report-year');
+  sel.innerHTML = '';
+  for(const y of yearsArr) {
+    const opt = document.createElement('option'); opt.value = y; opt.textContent = y;
+    sel.appendChild(opt);
+  }
+  if(sel.options.length===0){
+    const opt = document.createElement('option'); opt.value = currentYear; opt.textContent = currentYear; sel.appendChild(opt);
+  }
+
+  const selectedYear = Number(sel.value || currentYear);
+  renderCharts(selectedYear);
+}
+
+// ---------- Form handling ----------
+q('expense-form').addEventListener('submit', function(ev){
+  ev.preventDefault();
+  const data = {
+    title: q('title').value.trim(),
+    amount: parseFloat(q('amount').value) || 0,
+    date: q('date').value,
+    category: q('category').value,
+    notes: q('notes').value.trim()
+  };
+  if(!data.title){ alert('Please add a title'); return; }
+  if(data.amount<=0){ alert('Amount must be greater than 0'); return; }
+  addExpense(data);
+
+  // reset small fields
+  q('title').value=''; q('amount').value=''; q('notes').value='';
+  q('date').value = todayISO();
+});
+
+q('clear-all').addEventListener('click', clearAll);
+q('export-csv').addEventListener('click', exportCSV);
+q('import-sample').addEventListener('click', function(){ if(confirm('Import sample data?')) importSample(); });
+q('report-year').addEventListener('change', function(){ renderCharts(Number(this.value)); });
+
+// allow deleteExpense to be called from inline onclick above
+window.deleteExpense = deleteExpense;
+
+// initial render
+refreshUI();
+
+</script>
+</body>
+</html>
